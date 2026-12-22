@@ -1,0 +1,66 @@
+name: Issue Management
+
+permissions: {}
+
+on:
+  issues:
+    types:
+      [opened, reopened, edited, labeled, unlabeled, milestoned, demilestoned]
+
+jobs:
+  manage:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Triage issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const ref = { ...context.repo, issue_number: context.issue.number };
+            // Read the current state: the event payload can be stale when several events fire at once.
+            const { data: issue } = await github.rest.issues.get(ref);
+            const labels = issue.labels.map((l) => l.name);
+            const triage = labels.filter((l) => l.startsWith('triage/'));
+            const declined = triage.includes('triage/declined');
+
+            let want;
+            if (declined) {
+              want = ['triage/declined'];
+            } else if (issue.milestone) {
+              want = ['triage/accepted'];
+            } else {
+              // Accepted means "has a milestone", so it does not count here.
+              want = triage.filter((l) => !['triage/accepted', 'triage/needs-triage'].includes(l));
+              if (want.length === 0) want = ['triage/needs-triage'];
+            }
+
+            // The title starts with the impacted projects: "cko, coraza-rs: summary".
+            const projects = new Map([
+              ['cko', 'project/cko'],
+              ['coraza-kubernetes-operator', 'project/cko'],
+              ['coraza-rs', 'project/coraza-rs'],
+            ]);
+            const prefix = issue.title.match(/^([^:]+):\s*\S/)?.[1] ?? '';
+            const names = prefix.split(',').map((n) => n.trim().toLowerCase());
+            const known = names.every((n) => projects.has(n));
+            want.push(...new Set(known ? names.map((n) => projects.get(n)) : ['project/missing']));
+
+            const add = want.filter((l) => !labels.includes(l));
+            if (want.includes('triage/accepted') && !labels.some((l) => l.startsWith('tshirt-size/'))) {
+              add.push('tshirt-size/needs-sizing');
+            }
+            const remove = labels.filter((l) => /^(triage|project)\//.test(l) && !want.includes(l));
+            core.info(`add: [${add}] remove: [${remove}] declined: ${declined}`);
+
+            if (add.length > 0) await github.rest.issues.addLabels({ ...ref, labels: add });
+            for (const name of remove) {
+              try {
+                await github.rest.issues.removeLabel({ ...ref, name });
+              } catch (e) {
+                if (e.status !== 404) throw e; // already removed
+              }
+            }
+            if (declined && (issue.milestone || issue.state === 'open')) {
+              await github.rest.issues.update({ ...ref, milestone: null, state: 'closed' });
+            }
