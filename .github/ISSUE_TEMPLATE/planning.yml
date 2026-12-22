@@ -1,0 +1,46 @@
+name: Planning issue
+description: Work to plan for one or more WAF projects
+title: "<project>: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start the title with the impacted projects: `cko: summary`, or `cko, coraza-rs: summary`.
+        Do not report security vulnerabilities here: this repository is public.
+  - type: textarea
+    id: what
+    attributes:
+      label: What?
+      description: What changes, or what is wrong. For a bug, include the steps to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: The problem this solves, and for whom.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: How does it impact?
+      description: What changes for users, APIs, upgrades, performance or security, in each project.
+    validations:
+      required: true
+  - type: dropdown
+    id: projects
+    attributes:
+      label: Projects impacted
+      description: Use the same projects in the title. The labels come from the title.
+      multiple: true
+      options:
+        - cko (coraza-kubernetes-operator)
+        - coraza-rs
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: Optional. How we know the work is finished.
